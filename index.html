@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>스네이크 게임</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #1e3c72, #2a5298);
+      font-family: 'Segoe UI', sans-serif;
+      color: #fff;
+      flex-direction: column;
+      gap: 16px;
+    }
+    h1 { font-size: 28px; letter-spacing: 2px; text-shadow: 0 2px 8px rgba(0,0,0,.4); }
+    #board {
+      background: #0b1a33;
+      border: 3px solid #4fc3f7;
+      border-radius: 8px;
+      box-shadow: 0 0 30px rgba(79, 195, 247, .3);
+    }
+    .info {
+      display: flex;
+      gap: 32px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .info span { color: #4fc3f7; }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 20px;
+      background: rgba(0,0,0,.75);
+      z-index: 10;
+      text-align: center;
+    }
+    .overlay.hidden { display: none; }
+    .overlay h2 { font-size: 40px; margin-bottom: 8px; }
+    button {
+      padding: 12px 32px;
+      font-size: 18px;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      background: #4fc3f7;
+      color: #0b1a33;
+      cursor: pointer;
+      transition: transform .1s;
+    }
+    button:hover { transform: scale(1.05); }
+    .help { font-size: 14px; opacity: .8; }
+  </style>
+</head>
+<body>
+  <h1>🐍 스네이크 게임</h1>
+  <canvas id="board" width="400" height="400"></canvas>
+  <div class="info">
+    <div>점수: <span id="score">0</span></div>
+    <div>최고: <span id="best">0</span></div>
+  </div>
+
+  <div class="overlay" id="startScreen">
+    <h2>🐍 스네이크</h2>
+    <p>방향키(↑↓←→)로 뱀을 조종해서<br>🍎 먹이를 먹고 최대한 길게 자라보세요!</p>
+    <button id="startBtn">게임 시작</button>
+    <div class="help">방향키 또는 WASD로 이동 · 스페이스바 일시정지</div>
+  </div>
+
+  <div class="overlay hidden" id="gameOverScreen">
+    <h2>게임 오버!</h2>
+    <p>점수: <span id="finalScore"></span></p>
+    <button id="restartBtn">다시 하기</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const gridSize = 20;
+    const cellCount = canvas.width / gridSize;
+
+    let snake, direction, nextDirection, food, score, best, gameRunning, gameInterval, paused;
+
+    function init() {
+      snake = [
+        { x: 8, y: 10 },
+        { x: 7, y: 10 },
+        { x: 6, y: 10 }
+      ];
+      direction = { x: 1, y: 0 };
+      nextDirection = { x: 1, y: 0 };
+      score = 0;
+      gameRunning = false;
+      paused = false;
+      placeFood();
+      document.getElementById('score').textContent = score;
+      document.getElementById('best').textContent = best;
+      draw();
+    }
+
+    function placeFood() {
+      while (true) {
+        food = {
+          x: Math.floor(Math.random() * cellCount),
+          y: Math.floor(Math.random() * cellCount)
+        };
+        if (!snake.some(s => s.x === food.x && s.y === food.y)) break;
+      }
+    }
+
+    function startGame() {
+      init();
+      document.getElementById('startScreen').classList.add('hidden');
+      document.getElementById('gameOverScreen').classList.add('hidden');
+      gameRunning = true;
+      clearInterval(gameInterval);
+      gameInterval = setInterval(gameLoop, 120);
+    }
+
+    function gameLoop() {
+      if (paused || !gameRunning) return;
+      direction = nextDirection;
+
+      const head = {
+        x: snake[0].x + direction.x,
+        y: snake[0].y + direction.y
+      };
+
+      const hitWall = head.x < 0 || head.y < 0 || head.x >= cellCount || head.y >= cellCount;
+      const hitSelf = snake.some(s => s.x === head.x && s.y === head.y);
+      if (hitWall || hitSelf) { gameOver(); return; }
+
+      snake.unshift(head);
+
+      if (head.x === food.x && head.y === food.y) {
+        score++;
+        document.getElementById('score').textContent = score;
+        if (score > best) { best = score; document.getElementById('best').textContent = best; }
+        placeFood();
+      } else {
+        snake.pop();
+      }
+      draw();
+    }
+
+    function gameOver() {
+      gameRunning = false;
+      clearInterval(gameInterval);
+      document.getElementById('finalScore').textContent = score;
+      document.getElementById('gameOverScreen').classList.remove('hidden');
+    }
+
+    function draw() {
+      ctx.fillStyle = '#0b1a33';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#e53935';
+      ctx.shadowColor = '#ff5252';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(food.x * gridSize + gridSize / 2, food.y * gridSize + gridSize / 2, gridSize / 2 - 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      snake.forEach((seg, i) => {
+        const alpha = 1 - (i / snake.length) * 0.6;
+        ctx.fillStyle = i === 0 ? '#69f0ae' : `rgba(76, 175, 80, ${alpha})`;
+        ctx.shadowColor = '#69f0ae';
+        ctx.shadowBlur = i === 0 ? 12 : 0;
+        const pad = 1;
+        ctx.fillRect(
+          seg.x * gridSize + pad,
+          seg.y * gridSize + pad,
+          gridSize - pad * 2,
+          gridSize - pad * 2
+        );
+      });
+      ctx.shadowBlur = 0;
+
+      ctx.strokeStyle = 'rgba(255,255,255,.06)';
+      for (let i = 1; i < cellCount; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * gridSize, 0);
+        ctx.lineTo(i * gridSize, canvas.height);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i * gridSize);
+        ctx.lineTo(canvas.width, i * gridSize);
+        ctx.stroke();
+      }
+    }
+
+    function changeDirection(e) {
+      if (!gameRunning) return;
+      const keyMap = {
+        ArrowUp: { x: 0, y: -1 },
+        ArrowDown: { x: 0, y: 1 },
+        ArrowLeft: { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 },
+        w: { x: 0, y: -1 }, W: { x: 0, y: -1 },
+        s: { x: 0, y: 1 }, S: { x: 0, y: 1 },
+        a: { x: -1, y: 0 }, A: { x: -1, y: 0 },
+        d: { x: 1, y: 0 }, D: { x: 1, y: 0 }
+      };
+      const newDir = keyMap[e.key];
+      if (!newDir) return;
+      e.preventDefault();
+      if (newDir.x === direction.x && newDir.y === direction.y) return;
+      if (newDir.x === -direction.x && newDir.y === -direction.y) return;
+      nextDirection = newDir;
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === ' ' && gameRunning) {
+        e.preventDefault();
+        paused = !paused;
+      }
+      changeDirection(e);
+    });
+
+    best = parseInt(localStorage.getItem('snakeBest') || '0', 10);
+    init();
+    document.getElementById('best').textContent = best;
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('restartBtn').addEventListener('click', () => {
+      localStorage.setItem('snakeBest', best);
+      startGame();
+    });
+  </script>
+</body>
+</html>
